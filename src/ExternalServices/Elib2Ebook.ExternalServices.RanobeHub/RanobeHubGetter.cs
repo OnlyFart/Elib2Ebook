@@ -23,6 +23,24 @@ public class RanobeHubGetter(BookGetterConfig config) : GetterBase(config)
         return url.GetSegment(2);
     }
 
+    protected override HttpRequestMessage GetImageRequestMessage(Uri uri)
+    {
+        var message = base.GetImageRequestMessage(ToJpegImageUri(uri));
+        message.Headers.Remove("Accept");
+        message.Headers.TryAddWithoutValidation("Accept", "image/jpeg,image/png,*/*;q=0.8");
+        return message;
+    }
+
+    private Uri ToJpegImageUri(Uri uri)
+    {
+        if (SystemUrl.IsSameHost(uri) && uri.AbsolutePath.StartsWith("/api/media/", StringComparison.OrdinalIgnoreCase))
+        {
+            return SystemUrl.MakeRelativeUri($"/_next/image?url={Uri.EscapeDataString(uri.PathAndQuery)}&w=3840&q=75");
+        }
+
+        return uri;
+    }
+
     public override async Task<Book> Get(Uri url)
     {
         url = SystemUrl.MakeRelativeUri($"/ranobe/{GetId(url)}");
@@ -77,6 +95,21 @@ public class RanobeHubGetter(BookGetterConfig config) : GetterBase(config)
         foreach (var figcaption in result.QuerySelectorAll("figcaption").Where(n => string.IsNullOrWhiteSpace(n.InnerText)).ToList())
         {
             figcaption.Remove();
+        }
+
+        foreach (var figure in result.QuerySelectorAll("figure").ToList())
+        {
+            if (figure.ParentNode == null || !string.IsNullOrWhiteSpace(figure.InnerText))
+            {
+                continue;
+            }
+
+            foreach (var child in figure.ChildNodes.ToList())
+            {
+                figure.ParentNode.InsertBefore(child, figure);
+            }
+
+            figure.Remove();
         }
 
         foreach (var img in result.QuerySelectorAll("img"))
